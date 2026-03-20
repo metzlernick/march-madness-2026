@@ -6,8 +6,8 @@ import { Results } from '@/types';
 
 async function getESPNResults(): Promise<Results> {
   const redis = new Redis({
-    url: process.env.UPSTASH_REDIS_REST_URL!,
-    token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+    url: process.env.KV_REST_API_URL!,
+    token: process.env.KV_REST_API_TOKEN!,
   });
   const raw = await redis.hgetall<Record<string, string>>('results:espn');
   return (raw ?? {}) as Results;
@@ -15,8 +15,8 @@ async function getESPNResults(): Promise<Results> {
 
 async function getOverrides(): Promise<Results> {
   const redis = new Redis({
-    url: process.env.UPSTASH_REDIS_REST_URL!,
-    token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+    url: process.env.KV_REST_API_URL!,
+    token: process.env.KV_REST_API_TOKEN!,
   });
   const raw = await redis.hgetall<Record<string, string>>('results:overrides');
   return (raw ?? {}) as Results;
