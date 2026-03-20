@@ -12,7 +12,6 @@ import {
   ESPN_REGION_MAP,
   ESPN_ROUND_MAP,
   CHAMP_ID,
-  REGIONS,
 } from './bracket-structure';
 import {
   saveESPNResults,
@@ -20,64 +19,19 @@ import {
   cacheESPNEventId,
   getEffectiveResults,
 } from './redis';
+import { TEAMS_2026 } from '@/data/teams-2026';
 
 // ── ESPN bracket import (one-time setup) ─────────────────────────────────────
 
-const ESPN_BRACKET_URL =
-  'https://site.api.espn.com/apis/bracket/v1/tourney/ncaa-mens-college-basketball/2026';
-
 const ESPN_SCOREBOARD_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=100&limit=200';
-
-interface ESPNBracketRegion {
-  name: string;
-  seeds: Array<{
-    seed: number;
-    team?: {
-      id: string;
-      displayName: string;
-      shortDisplayName: string;
-    };
-  }>;
-}
-
-interface ESPNBracketResponse {
-  bracket?: {
-    regions?: ESPNBracketRegion[];
-  };
-  // Alternative shape ESPN sometimes uses
-  rounds?: Array<{
-    games: Array<{
-      competitors: Array<{
-        seed: number;
-        team?: { id: string; displayName: string; shortDisplayName: string };
-        region?: string;
-      }>;
-    }>;
-  }>;
-}
 
 export async function importBracketFromESPN(): Promise<{
   teams: Team[];
   games: TournamentGame[];
 }> {
-  // Fetch bracket data — try bracket API first, fall back to scoreboard Round of 64
-  let teams: Team[] = [];
-
-  try {
-    const res = await fetch(ESPN_BRACKET_URL, { cache: 'no-store' });
-    if (res.ok) {
-      const data = (await res.json()) as ESPNBracketResponse;
-      teams = parseBracketAPITeams(data);
-    }
-  } catch {
-    // fall through to scoreboard fallback
-  }
-
-  if (teams.length < 60) {
-    // Fallback: pull Round of 64 games from scoreboard to get team seedings
-    teams = await fetchTeamsFromScoreboard();
-  }
+  // Use the hardcoded 2026 bracket (exact ESPN displayNames, sourced March 20-21 2026)
+  const teams = TEAMS_2026;
 
   // Build game structure from team map
   const teamMap = new Map<string, string>();
@@ -87,66 +41,6 @@ export async function importBracketFromESPN(): Promise<{
   const games = buildTournamentGames(teamMap);
 
   return { teams, games };
-}
-
-function parseBracketAPITeams(data: ESPNBracketResponse): Team[] {
-  const teams: Team[] = [];
-
-  // Try bracket.regions shape
-  const regions = data.bracket?.regions ?? [];
-  for (const region of regions) {
-    const regionName = region.name as Region;
-    if (!REGIONS.includes(regionName)) continue;
-    for (const slot of region.seeds ?? []) {
-      if (!slot.team) continue;
-      teams.push({
-        name: slot.team.displayName,
-        shortName: slot.team.shortDisplayName,
-        seed: slot.seed,
-        region: regionName,
-        espnId: slot.team.id,
-      });
-    }
-  }
-  return teams;
-}
-
-async function fetchTeamsFromScoreboard(): Promise<Team[]> {
-  // Fetch all tournament scoreboard events — Round of 64 games give us seedings
-  const res = await fetch(ESPN_SCOREBOARD_URL, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`ESPN scoreboard fetch failed: ${res.status}`);
-  const data = (await res.json()) as ESPNScoreboard;
-
-  const teams: Team[] = [];
-  const seen = new Set<string>();
-
-  for (const event of data.events ?? []) {
-    const comp = event.competitions[0];
-    if (!comp) continue;
-
-    const { region, round } = parseHeadline(comp.notes);
-    if (round !== 'Round of 64' || !region) continue;
-
-    for (const competitor of comp.competitors) {
-      const seed = competitor.curatedRank?.current;
-      const team = competitor.team;
-      if (!seed || !team) continue;
-
-      const key = `${region}_${seed}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      teams.push({
-        name: team.displayName,
-        shortName: team.shortDisplayName,
-        seed,
-        region,
-        espnId: team.id,
-      });
-    }
-  }
-
-  return teams;
 }
 
 // ── ESPN results fetch (on-demand) ───────────────────────────────────────────
