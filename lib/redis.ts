@@ -26,30 +26,29 @@ function getRedis(): Redis {
 
 export async function saveTeams(teams: Team[]): Promise<void> {
   const r = getRedis();
-  const map: Record<string, string> = {};
+  const map: Record<string, Team> = {};
   for (const t of teams) {
-    map[`${t.region}_${t.seed}`] = JSON.stringify(t);
+    map[`${t.region}_${t.seed}`] = t;
   }
   await r.hset('tournament:teams', map);
 }
 
 export async function getTeams(): Promise<Team[]> {
   const r = getRedis();
-  const raw = await r.hgetall<Record<string, string>>('tournament:teams');
+  const raw = await r.hgetall<Record<string, Team>>('tournament:teams');
   if (!raw) return [];
-  return Object.values(raw).map((v) => JSON.parse(v) as Team);
+  return Object.values(raw);
 }
 
 export async function saveGames(games: TournamentGame[]): Promise<void> {
   const r = getRedis();
-  await r.set('tournament:games', JSON.stringify(games));
+  await r.set('tournament:games', games);
 }
 
 export async function getGames(): Promise<TournamentGame[]> {
   const r = getRedis();
-  const raw = await r.get<string>('tournament:games');
-  if (!raw) return [];
-  return typeof raw === 'string' ? JSON.parse(raw) : (raw as TournamentGame[]);
+  const raw = await r.get<TournamentGame[]>('tournament:games');
+  return raw ?? [];
 }
 
 // ── Picks ─────────────────────────────────────────────────────────────────────
